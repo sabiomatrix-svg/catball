@@ -14,13 +14,26 @@ extends Node2D
 ##   мыши появляются по одной на полку раз в интервал (с уровнями чаще);
 ##   пробегая мимо предмета, мышь сталкивает ЕГО КОПИЮ вниз, а предмет
 ##   остаётся на полке — следующая мышь столкнёт его снова;
-##   кокос в мышь = очки по её размеру, предмет по коту = минус жизнь.
+##   кокос в мышь = очки по её размеру, предмет по коту = минус жизнь;
+##   мышь с уровня НЕ УХОДИТ: за краем она возвращается с другой стороны
+##   и бежит по кругу, а уровень засчитан, только когда перебиты ВСЕ.
+##
+## И КОТУ ВСЕГДА ОСТАЁТСЯ КУДА ОТОЙТИ — см. _drop_leaves_escape.
 
 const START_LIVES := 3
 const COCONUT_SPEED := 980.0
 const SPAWN_JITTER := 0.35
 const SIZE_WEIGHTS := [0.52, 0.31, 0.17]   # мелкая / средняя / крупная
 const CAT_LINE_FRACTION := 0.88
+
+## «Одновременно» для падающих предметов: разница во времени прилёта к
+## линии кота. 0.5 с взято из геометрии полок — предметы с верхней и
+## нижней полки, сброшенные в один момент, долетают за 1.38 и 0.95 с,
+## то есть разница 0.43 с и все три полки считаются ОДНОЙ волной.
+## Что прилетит позже — отдельное решение со своей проверкой.
+const DODGE_WINDOW := 0.5
+## Просвет, который волна обязана оставить, в ширинах кота.
+const DODGE_GAP_FACTOR := 1.2
 
 @onready var background = $Background
 @onready var entities = $Entities
@@ -138,9 +151,7 @@ func _spawn_mouse(shelf: int, vp: Vector2) -> void:
 	var dir := 1 if _rng.randf() < 0.5 else -1
 	mouse.setup(_pick_size(), dir)
 	var shelf_top: float = background.shelf_y(shelf, vp.y)
-	var start_x := -70.0 if dir > 0 else vp.x + 70.0
-	mouse.position = Vector2(start_x, shelf_top - float(mouse.radius) * 0.95)
-	mouse.prev_x = start_x
+	mouse.enter_from_edge(shelf_top, vp.x)
 	mouse.set_meta("shelf", shelf)
 
 
@@ -171,13 +182,71 @@ func _check_mice_vs_items() -> void:
 			if before == 0.0 or (before < 0.0) == (after < 0.0):
 				continue
 			_drop_item(item)
+			# один предмет — одно падение за кадр: мыши ходят по кругу и
+			# на полке их скапливается много, а две копии в одной точке
+			# неотличимы от одной и просто тратят кадры
+			break
 
 
 func _drop_item(item) -> void:
+	if not _drop_leaves_escape(item):
+		return
 	var falling = FALLING_SCRIPT.new()
 	entities.add_child(falling)
 	falling.setup(int(item.kind))
 	falling.position = item.position
+
+
+## Коту ВСЕГДА должно оставаться место, куда отойти.
+##
+## Считаем, когда этот предмет долетит до линии кота, берём все уже
+## летящие, которые придут туда примерно тогда же (DODGE_WINDOW), и
+## смотрим, остаётся ли на линии свободный промежуток шире кота. Не
+## остаётся — мышь пробегает мимо, и предмет в этот раз не падает.
+##
+## Это сознательное отступление от «мышь всегда сталкивает предмет»:
+## иначе на высоких уровнях, где мыши бегают по кругу и предметов на
+## полке шесть, линия перекрывается целиком и уклониться нельзя в
+## принципе — уровень проигрывается не рукой, а арифметикой.
+func _drop_leaves_escape(item) -> bool:
+	var vp := get_viewport_rect().size
+	var line_y: float = vp.y * CAT_LINE_FRACTION
+	var cat_r: float = float(cat.hit_radius())
+	var bounds: Vector2 = cat.lane_bounds(vp.x)
+	var item_x: float = item.position.x
+	var item_y: float = item.position.y
+	var item_r: float = float(item.item_radius()) + cat_r
+	var t0: float = FALLING_SCRIPT.drop_arrival_time(line_y - item_y)
+
+	# отрезок занят, если его центр ближе суммы радиусов — тогда кот,
+	# стоящий там, получает по голове
+	var spans: Array = [Vector2(item_x - item_r, item_x + item_r)]
+	for falling in get_tree().get_nodes_in_group("falling"):
+		var fy: float = falling.position.y
+		var t: float = FALLING_SCRIPT.arrival_time(line_y - fy, float(falling.fall_speed))
+		if absf(t - t0) > DODGE_WINDOW:
+			continue
+		var fx: float = falling.position.x
+		var r: float = float(falling.item_radius()) + cat_r
+		spans.append(Vector2(fx - r, fx + r))
+
+	return _widest_gap(spans, bounds) >= cat_r * 2.0 * DODGE_GAP_FACTOR
+
+
+## Самый широкий свободный промежуток между занятыми отрезками на
+## отрезке bounds (x = начало, y = конец). Отрезки приходят как Vector2
+## (левая граница, правая) и могут перекрываться.
+func _widest_gap(spans: Array, bounds: Vector2) -> float:
+	spans.sort_custom(func(a, b): return a.x < b.x)
+	var gap := 0.0
+	var edge: float = bounds.x
+	for span in spans:
+		var lo: float = span.x
+		var hi: float = span.y
+		if lo > edge:
+			gap = maxf(gap, lo - edge)
+		edge = maxf(edge, hi)
+	return maxf(gap, bounds.y - edge)
 
 
 func _check_coconuts_vs_mice() -> void:
@@ -213,6 +282,8 @@ func _check_falling_vs_cat() -> void:
 			break
 
 
+## Уровень пройден, только когда перебиты ВСЕ мыши: уйти со сцены мышь
+## не может — за краем она возвращается с другой стороны.
 func _check_level_end() -> void:
 	if mice_to_spawn > 0:
 		return
@@ -249,7 +320,7 @@ func _finish(won: bool) -> void:
 		panel_button.text = "Next level"
 	else:
 		panel_title.text = "Game over"
-		panel_sub.text = "Mice got through. +%d points" % level_points
+		panel_sub.text = "Out of lives. +%d points" % level_points
 		panel_button.text = "Try again"
 	panel.visible = true
 	get_tree().paused = true

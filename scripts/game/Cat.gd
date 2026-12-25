@@ -50,6 +50,12 @@ func hit_radius() -> float:
 	return BODY_RADIUS
 
 
+## Отрезок, по которому кот может ходить. Arena считает по нему, остаётся
+## ли коту куда отойти, и границу нельзя держать двумя копиями числа.
+func lane_bounds(viewport_width: float) -> Vector2:
+	return Vector2(SIDE_MARGIN, viewport_width - SIDE_MARGIN)
+
+
 func is_invulnerable() -> bool:
 	return _invuln_left > 0.0
 

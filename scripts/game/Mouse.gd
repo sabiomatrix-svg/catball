@@ -3,9 +3,15 @@ extends Node2D
 ## Мышь, бегущая по полке. Пробегая мимо предмета, сталкивает его вниз
 ## (пересечение ловит Arena по смене знака: предмет был справа — стал слева).
 ##
+## МЫШЬ С УРОВНЯ НЕ УХОДИТ. Убежав за край, она возвращается с другой
+## стороны и бежит по кругу, пока её не собьют кокосом: уровень засчитан
+## только когда перебиты все, и «пересидеть» мышей нельзя.
+##
 ## Три размера: чем мышь БОЛЬШЕ, тем больше очков за попадание и тем
 ## крупнее у неё габарит, то есть попасть легче. Баланс держится редкостью:
 ## большие выпадают заметно реже мелких (веса в Arena).
+
+const EDGE_MARGIN := 70.0
 
 const SIZES := [
 	{"radius": 15.0, "points": 1, "speed": 215.0, "color": Color8(170, 170, 178)},
@@ -40,14 +46,28 @@ func hit_radius() -> float:
 	return radius * 1.15
 
 
+## Ставит мышь за краем экрана с той стороны, откуда она побежит.
+## prev_x приравнивается новому x — иначе Arena увидит «переход через
+## предмет» на скачке координаты и столкнёт всё, что стоит на полке.
+func enter_from_edge(shelf_top: float, viewport_width: float) -> void:
+	var x := -EDGE_MARGIN if dir > 0 else viewport_width + EDGE_MARGIN
+	position = Vector2(x, shelf_top - radius * 0.95)
+	prev_x = x
+
+
 func _process(delta: float) -> void:
 	prev_x = position.x
 	position.x += float(dir) * speed * delta
 	_t += delta
 	queue_redraw()
 	var vp := get_viewport_rect().size
-	if position.x < -120.0 or position.x > vp.x + 120.0:
-		queue_free()
+	# по кругу: за краем — обратно с противоположной стороны
+	if position.x < -EDGE_MARGIN:
+		position.x = vp.x + EDGE_MARGIN
+		prev_x = position.x
+	elif position.x > vp.x + EDGE_MARGIN:
+		position.x = -EDGE_MARGIN
+		prev_x = position.x
 
 
 func _draw() -> void:
