@@ -15,6 +15,8 @@ extends Node2D
 ##   пробегая мимо предмета, мышь сталкивает ЕГО КОПИЮ вниз, а предмет
 ##   остаётся на полке — следующая мышь столкнёт его снова;
 ##   кокос в мышь = очки по её размеру, предмет по коту = минус жизнь;
+##   одновременно в воздухе не больше 1 + level/10 предметов, и какой
+##   именно из толкнутых за кадр полетит — выбирается случайно;
 ##   мышь с уровня НЕ УХОДИТ: за краем она возвращается с другой стороны
 ##   и бежит по кругу, а уровень засчитан, только когда перебиты ВСЕ.
 ##
@@ -63,6 +65,7 @@ var level_points: int = 0
 var finished: bool = false
 var _spawn_left: Array = []
 var _spawn_interval: float = 1.6
+var _max_falling: int = 1
 var _rng := RandomNumberGenerator.new()
 
 
@@ -85,6 +88,7 @@ func _ready() -> void:
 
 	mice_to_spawn = LevelData.mice_for_level(level_id)
 	_spawn_interval = LevelData.spawn_interval_for_level(level_id)
+	_max_falling = LevelData.max_falling_for_level(level_id)
 	_place_shelf_items(vp)
 	for i in range(background.shelf_count()):
 		# разводим полки по фазе, иначе мыши выбегают строем
@@ -102,22 +106,29 @@ func _ready() -> void:
 
 	print("[Arena] level=", level_id, " mice=", mice_to_spawn,
 		" items/shelf=", LevelData.items_per_shelf_for_level(level_id),
+		" max_falling=", _max_falling,
 		" interval=", _spawn_interval)
 
 
+## Предметы стоят на полках СЛУЧАЙНО. Раньше место считалось по номеру
+## предмета одинаковой формулой для всех полок, и предметы всех трёх
+## выстраивались в одну вертикальную линию. Теперь полка делится на
+## ячейки по числу предметов (чтобы они не налезали друг на друга), а
+## внутри ячейки место берётся случайно — у каждой полки свой рисунок.
 func _place_shelf_items(vp: Vector2) -> void:
 	var per_shelf := LevelData.items_per_shelf_for_level(level_id)
+	var left := vp.x * 0.12
+	var cell := (vp.x * 0.88 - left) / float(per_shelf)
 	for shelf in range(background.shelf_count()):
 		var shelf_top: float = background.shelf_y(shelf, vp.y)
 		for i in range(per_shelf):
 			var item = SHELF_ITEM_SCRIPT.new()
 			entities.add_child(item)
 			item.setup(_rng.randi_range(0, 4))
-			# раскладываем по полке с равными промежутками и лёгким сдвигом
-			var slot := (float(i) + 0.5) / float(per_shelf)
-			var x := lerpf(vp.x * 0.14, vp.x * 0.86, slot)
-			x += _rng.randf_range(-vp.x * 0.03, vp.x * 0.03)
 			var r: float = item.item_radius()
+			var lo := left + cell * float(i) + r
+			var hi := left + cell * float(i + 1) - r
+			var x := _rng.randf_range(minf(lo, hi), maxf(lo, hi))
 			item.position = Vector2(clampf(x, r, vp.x - r), shelf_top - r)
 			item.set_meta("shelf", shelf)
 
@@ -167,10 +178,20 @@ func _pick_size() -> int:
 
 ## Мышь столкнула предмет, если за этот кадр перешла через его x.
 ## Сам предмет остаётся на полке — падает его копия.
+##
+## Одновременно в воздухе не больше _max_falling предметов, а КАКОЙ из
+## толкнутых за кадр полетит — выбирается случайно. Брать первый по
+## порядку обхода нельзя: при потолке в один предмет падал бы всегда
+## один и тот же — левый на верхней полке.
 func _check_mice_vs_items() -> void:
 	var mice := get_tree().get_nodes_in_group("mouse")
 	if mice.is_empty():
 		return
+	var room := _max_falling - get_tree().get_nodes_in_group("falling").size()
+	if room <= 0:
+		return
+
+	var pushed: Array = []
 	for item in get_tree().get_nodes_in_group("shelf_item"):
 		var item_shelf: int = item.get_meta("shelf", -1)
 		var item_x: float = item.position.x
@@ -181,20 +202,29 @@ func _check_mice_vs_items() -> void:
 			var after: float = mouse.position.x - item_x
 			if before == 0.0 or (before < 0.0) == (after < 0.0):
 				continue
-			_drop_item(item)
-			# один предмет — одно падение за кадр: мыши ходят по кругу и
-			# на полке их скапливается много, а две копии в одной точке
-			# неотличимы от одной и просто тратят кадры
+			# один предмет — одно падение за кадр: мышей на полке
+			# скапливается много, а две копии в одной точке неотличимы
+			# от одной и просто тратят кадры
+			pushed.append(item)
 			break
 
+	while room > 0 and not pushed.is_empty():
+		var pick := _rng.randi_range(0, pushed.size() - 1)
+		var chosen = pushed[pick]
+		pushed.remove_at(pick)
+		if _drop_item(chosen):
+			room -= 1
 
-func _drop_item(item) -> void:
+
+## Возвращает true, если предмет действительно полетел.
+func _drop_item(item) -> bool:
 	if not _drop_leaves_escape(item):
-		return
+		return false
 	var falling = FALLING_SCRIPT.new()
 	entities.add_child(falling)
 	falling.setup(int(item.kind))
 	falling.position = item.position
+	return true
 
 
 ## Коту ВСЕГДА должно оставаться место, куда отойти.
