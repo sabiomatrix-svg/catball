@@ -1,85 +1,41 @@
 extends Node
 
-## Данные уровней — обычный JSON, не Resource: его можно редактировать и
-## проверять глазами без открытого редактора Godot.
+## Параметры уровня считаются формулой — файла с уровнями больше нет.
+## Уровни БЕСКОНЕЧНЫЕ: сложность растёт, но упирается в потолки, иначе
+## на сотом уровне полка была бы сплошной стеной из предметов, а мыши
+## шли бы быстрее, чем кот успевает отойти.
 ##
-## Уровни БЕСКОНЕЧНЫЕ. В файле лежат первые AUTHORED штук (их приятно
-## подкручивать руками), а дальше параметры считаются формулой: коробка
-## уменьшается до MIN_RING_W и там остаётся, стартовая позиция кота
-## циклически смещается. has_level() поэтому всегда true — игра никогда
-## не упирается в "уровни кончились".
+##   мышей на уровень   = 12 + 3*(N-1)
+##   предметов на полке = 1 + (N-1), не больше MAX_ITEMS_PER_SHELF
+##   интервал появления = от 1.6 с к 1.0 с (цель «мышь на полку в секунду»),
+##                        пол MIN_SPAWN_INTERVAL
 
-const LEVELS_PATH := "res://data/levels.json"
-const MIN_RING_W := 0.10
-const RING_SHRINK_PER_LEVEL := 0.003
-const BALL_X_CYCLE := [0.5, 0.6, 0.4, 0.55, 0.45, 0.65, 0.35]
-const MIN_HIT_SCALE := 0.40
-const BOX_STYLES := 5
+const START_MICE := 12
+const MICE_STEP := 3
+const START_ITEMS := 1
+const ITEMS_STEP := 1
+const MAX_ITEMS_PER_SHELF := 6
 
-var levels: Array = []
-
-
-func _ready() -> void:
-	_load_levels()
+const START_INTERVAL := 1.6
+const INTERVAL_STEP := 0.06
+const TARGET_INTERVAL := 1.0
+const MIN_SPAWN_INTERVAL := 0.7
 
 
-func _load_levels() -> void:
-	if not FileAccess.file_exists(LEVELS_PATH):
-		push_error("LevelData: %s не найден" % LEVELS_PATH)
-		return
-	var f := FileAccess.open(LEVELS_PATH, FileAccess.READ)
-	var text := f.get_as_text()
-	f.close()
-	var parsed: Variant = JSON.parse_string(text)
-	if typeof(parsed) == TYPE_DICTIONARY and parsed.has("levels"):
-		levels = parsed["levels"]
-	else:
-		push_error("LevelData: не удалось распарсить %s" % LEVELS_PATH)
+func mice_for_level(level_id: int) -> int:
+	return START_MICE + MICE_STEP * maxi(0, level_id - 1)
 
 
-func authored_count() -> int:
-	return levels.size()
+func items_per_shelf_for_level(level_id: int) -> int:
+	return mini(MAX_ITEMS_PER_SHELF, START_ITEMS + ITEMS_STEP * maxi(0, level_id - 1))
 
 
-func get_level(level_id: int) -> Dictionary:
-	if level_id < 1:
-		return {}
-	for level in levels:
-		if int(level["id"]) == level_id:
-			return level
-	return _generate_level(level_id)
-
-
-## Уровни за пределами файла: коробка продолжает уменьшаться до пола,
-## стартовая точка кота идёт по циклу — комбинация с разными полками и
-## случайной позицией коробки даёт достаточно разнообразия.
-func _generate_level(level_id: int) -> Dictionary:
-	var base := 0.26 - RING_SHRINK_PER_LEVEL * float(level_id - 1)
-	var ring_w := maxf(MIN_RING_W, base)
-	var ball_x: float = BALL_X_CYCLE[(level_id - 1) % BALL_X_CYCLE.size()]
-	return {"id": level_id, "ring_w": ring_w, "ball_x": ball_x}
+## К десятому уровню выходим на «мышь на полку в секунду», дальше чуть
+## быстрее, но не бесконечно.
+func spawn_interval_for_level(level_id: int) -> float:
+	var v := START_INTERVAL - INTERVAL_STEP * float(maxi(0, level_id - 1))
+	return maxf(MIN_SPAWN_INTERVAL, v)
 
 
 func has_level(level_id: int) -> bool:
 	return level_id >= 1
-
-
-## Зона попадания сужается каждые 10 уровней: первые 30 уровней шаг -5%,
-## следующие 30 шаг -2%, дальше -1%. Нижний предел нужен, чтобы на
-## бесконечных уровнях зона не выродилась в точку.
-func hit_scale_for_level(level_id: int) -> float:
-	var block := int(level_id / 10)
-	var scale := 1.0
-	for b in range(1, block + 1):
-		if b <= 3:
-			scale -= 0.05
-		elif b <= 6:
-			scale -= 0.02
-		else:
-			scale -= 0.01
-	return maxf(MIN_HIT_SCALE, scale)
-
-
-## Вид коробки тоже меняется каждые 10 уровней.
-func box_style_for_level(level_id: int) -> int:
-	return int(level_id / 10) % BOX_STYLES

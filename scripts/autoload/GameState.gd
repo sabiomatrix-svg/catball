@@ -37,6 +37,16 @@ func complete_level(level_id: int) -> void:
 	Leaderboard.submit_score(score)
 
 
+## Очки за сбитых мышей. Звёзды тут не начисляются — они дают только
+## за пройденный уровень, иначе валюта магазина копилась бы сама собой.
+func add_points(amount: int) -> void:
+	if amount <= 0:
+		return
+	score += amount
+	SaveManager.set_value("score", score)
+	score_changed.emit(score)
+
+
 func spend_stars(amount: int) -> bool:
 	if stars < amount:
 		return false

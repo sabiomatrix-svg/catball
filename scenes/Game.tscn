@@ -1,24 +1,15 @@
-[gd_scene load_steps=12 format=3]
+[gd_scene load_steps=9 format=3]
 
-[ext_resource type="Script" path="res://scripts/game/GameplayController.gd" id="1"]
-[ext_resource type="Script" path="res://scripts/game/Ball.gd" id="2"]
-[ext_resource type="Script" path="res://scripts/game/RingSensor.gd" id="3"]
-[ext_resource type="Script" path="res://scripts/game/AimArrow.gd" id="4"]
-[ext_resource type="Script" path="res://scripts/game/PowerMeter.gd" id="5"]
-[ext_resource type="Script" path="res://scripts/game/IconGlyph.gd" id="6"]
-[ext_resource type="Script" path="res://scripts/game/CatVisual.gd" id="7"]
-[ext_resource type="Script" path="res://scripts/game/LevelBackground.gd" id="8"]
-[ext_resource type="Script" path="res://scripts/game/JoystickHint.gd" id="9"]
+[ext_resource type="Script" path="res://scripts/game/Arena.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/game/Cat.gd" id="2"]
+[ext_resource type="Script" path="res://scripts/game/CatVisual.gd" id="3"]
+[ext_resource type="Script" path="res://scripts/game/LevelBackground.gd" id="4"]
+[ext_resource type="Script" path="res://scripts/game/Joystick.gd" id="5"]
+[ext_resource type="Script" path="res://scripts/game/MoveHint.gd" id="6"]
+[ext_resource type="Script" path="res://scripts/game/IconGlyph.gd" id="7"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_green"]
 bg_color = Color(0.21, 0.66, 0.33, 1)
-corner_radius_top_left = 18
-corner_radius_top_right = 18
-corner_radius_bottom_right = 18
-corner_radius_bottom_left = 18
-
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_green_pressed"]
-bg_color = Color(0.16, 0.52, 0.26, 1)
 corner_radius_top_left = 18
 corner_radius_top_right = 18
 corner_radius_bottom_right = 18
@@ -28,20 +19,15 @@ corner_radius_bottom_left = 18
 script = ExtResource("1")
 
 [node name="Background" type="Node2D" parent="."]
-script = ExtResource("8")
+script = ExtResource("4")
 
-[node name="RingSensor" type="Node2D" parent="."]
-script = ExtResource("3")
+[node name="Entities" type="Node2D" parent="."]
 
-[node name="Ball" type="Node2D" parent="."]
+[node name="Cat" type="Node2D" parent="."]
 script = ExtResource("2")
 
-[node name="CatVisual" type="Node2D" parent="Ball"]
-script = ExtResource("7")
-
-[node name="AimArrow" type="Node2D" parent="Ball"]
-visible = false
-script = ExtResource("4")
+[node name="CatVisual" type="Node2D" parent="Cat"]
+script = ExtResource("3")
 
 [node name="HUD" type="CanvasLayer" parent="."]
 
@@ -88,90 +74,78 @@ theme_override_font_sizes/font_size = 26
 theme_override_colors/font_color = Color(0.83, 0.69, 0.22, 1)
 text = "★ 0"
 
-[node name="PowerMeterRoot" type="Control" parent="HUD/Root"]
-visible = false
+[node name="LivesLabel" type="Label" parent="HUD/Root"]
 layout_mode = 1
-anchor_left = 0.04
-anchor_top = 0.25
-anchor_right = 0.12
-anchor_bottom = 0.85
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -160.0
+offset_top = 96.0
+offset_right = -28.0
+offset_bottom = 136.0
+horizontal_alignment = 2
+vertical_alignment = 1
+theme_override_font_sizes/font_size = 28
+theme_override_colors/font_color = Color(0.9, 0.35, 0.4, 1)
+text = "♥ 3"
+
+[node name="MoveHint" type="Control" parent="HUD/Root"]
+layout_mode = 1
+anchor_left = 0.09
+anchor_top = 0.74
+anchor_right = 0.33
+anchor_bottom = 0.86
+script = ExtResource("6")
+
+[node name="Joystick" type="Control" parent="HUD/Root"]
+layout_mode = 1
+anchor_left = 0.68
+anchor_top = 0.73
+anchor_right = 0.92
+anchor_bottom = 0.87
 script = ExtResource("5")
 
-[node name="Track" type="ColorRect" parent="HUD/Root/PowerMeterRoot"]
-layout_mode = 1
-anchor_right = 1.0
-anchor_bottom = 1.0
-color = Color(0.1, 0.1, 0.12, 0.45)
-
-[node name="Fill" type="ColorRect" parent="HUD/Root/PowerMeterRoot"]
-layout_mode = 1
-anchor_top = 1.0
-anchor_right = 1.0
-anchor_bottom = 1.0
-color = Color(0.93, 0.68, 0.17, 0.95)
-
-[node name="PercentLabel" type="Label" parent="HUD/Root/PowerMeterRoot"]
-layout_mode = 1
-anchor_left = -0.6
-anchor_top = -0.1
-anchor_right = 1.6
-anchor_bottom = -0.01
-horizontal_alignment = 1
-vertical_alignment = 1
-theme_override_font_sizes/font_size = 30
-theme_override_colors/font_color = Color(1, 0.84, 0.25, 1)
-text = "0%"
-
-[node name="JoystickHint" type="Control" parent="HUD/Root"]
-layout_mode = 1
-anchor_left = 0.66
-anchor_top = 0.75
-anchor_right = 0.86
-anchor_bottom = 0.89
-script = ExtResource("9")
-
-[node name="LevelCompletePanel" type="Control" parent="HUD/Root"]
+[node name="Panel" type="Control" parent="HUD/Root"]
 visible = false
 process_mode = 3
 layout_mode = 1
 anchor_right = 1.0
 anchor_bottom = 1.0
 
-[node name="Dim" type="ColorRect" parent="HUD/Root/LevelCompletePanel"]
+[node name="Dim" type="ColorRect" parent="HUD/Root/Panel"]
 layout_mode = 1
 anchor_right = 1.0
 anchor_bottom = 1.0
-color = Color(0, 0, 0, 0.55)
+color = Color(0, 0, 0, 0.6)
 
-[node name="Box" type="VBoxContainer" parent="HUD/Root/LevelCompletePanel"]
+[node name="Box" type="VBoxContainer" parent="HUD/Root/Panel"]
 layout_mode = 1
 anchor_left = 0.5
 anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
-offset_left = -230.0
-offset_top = 20.0
-offset_right = 230.0
-offset_bottom = 170.0
-theme_override_constants/separation = 12
+offset_left = -240.0
+offset_top = -110.0
+offset_right = 240.0
+offset_bottom = 60.0
+theme_override_constants/separation = 14
 
-[node name="LevelDoneLabel" type="Label" parent="HUD/Root/LevelCompletePanel/Box"]
+[node name="TitleLabel" type="Label" parent="HUD/Root/Panel/Box"]
 layout_mode = 2
 horizontal_alignment = 1
 autowrap_mode = 2
 theme_override_font_sizes/font_size = 40
 theme_override_colors/font_color = Color(1, 1, 1, 1)
-text = "Level 1 complete"
+text = "Level complete"
 
-[node name="ResultLabel" type="Label" parent="HUD/Root/LevelCompletePanel/Box"]
+[node name="SubLabel" type="Label" parent="HUD/Root/Panel/Box"]
 layout_mode = 2
 horizontal_alignment = 1
 autowrap_mode = 2
-theme_override_font_sizes/font_size = 30
+theme_override_font_sizes/font_size = 28
 theme_override_colors/font_color = Color(1, 0.92, 0.72, 1)
-text = "+1 point, +1 star"
+text = "+0 points"
 
-[node name="NextButton" type="Button" parent="HUD/Root/LevelCompletePanel"]
+[node name="ActionButton" type="Button" parent="HUD/Root/Panel"]
 layout_mode = 1
 anchor_left = 0.5
 anchor_top = 1.0
@@ -183,28 +157,10 @@ offset_right = 220.0
 offset_bottom = -90.0
 theme_override_font_sizes/font_size = 34
 theme_override_colors/font_color = Color(1, 1, 1, 1)
-theme_override_colors/font_hover_color = Color(1, 1, 1, 1)
-theme_override_colors/font_pressed_color = Color(0.9, 1, 0.9, 1)
 theme_override_styles/normal = SubResource("StyleBoxFlat_green")
 theme_override_styles/hover = SubResource("StyleBoxFlat_green")
-theme_override_styles/pressed = SubResource("StyleBoxFlat_green_pressed")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_green")
 text = "Next level"
-
-[node name="StarBurst" type="Label" parent="HUD/Root/LevelCompletePanel"]
-layout_mode = 1
-anchor_left = 0.5
-anchor_top = 0.5
-anchor_right = 0.5
-anchor_bottom = 0.5
-offset_left = -150.0
-offset_top = -250.0
-offset_right = 150.0
-offset_bottom = -10.0
-horizontal_alignment = 1
-vertical_alignment = 1
-theme_override_font_sizes/font_size = 190
-theme_override_colors/font_color = Color(1, 0.84, 0.25, 1)
-text = "★"
 
 [node name="TopLeft" type="HBoxContainer" parent="HUD/Root"]
 process_mode = 3
@@ -224,5 +180,5 @@ flat = true
 layout_mode = 1
 anchor_right = 1.0
 anchor_bottom = 1.0
-script = ExtResource("6")
+script = ExtResource("7")
 icon = 1
